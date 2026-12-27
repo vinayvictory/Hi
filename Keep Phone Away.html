@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Keep Phone Away — Screen Distance Monitor</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Base font & mobile touch feel */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #090d16;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+
+    /* Custom sleek range slider for mobile thumbs */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 9999px;
+      background: #1e293b;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 3px solid #0f172a;
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.45);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 3px solid #0f172a;
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.45);
+      cursor: pointer;
+    }
+
+    /* Subtle pulse animation for the full-screen alert overlay */
+    @keyframes alertPulse {
+      0%, 100% {
+        background-color: rgba(185, 28, 28, 0.96);
+      }
+      50% {
+        background-color: rgba(220, 38, 38, 0.98);
+      }
+    }
+
+    .alert-bg-pulse {
+      animation: alertPulse 1.4s ease-in-out infinite;
+    }
+
+    /* Mirrored front-camera video */
+    .mirror-video {
+      transform: scaleX(-1);
+    }
+
+    /* Smooth toggle switch */
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #0ea5e9;
+    }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot {
+      transform: translateX(1.25rem);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center px-4 py-5 pb-12 select-none">
+
+  <!-- Main Mobile Container -->
+  <main class="w-full max-w-md flex flex-col gap-4">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <!-- Eye + Shield Icon -->
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-white leading-tight">Keep Phone Away</h1>
+          <p class="text-xs text-slate-400">Real-time screen distance guard</p>
+        </div>
+      </div>
+
+      <!-- Status Pill -->
+      <div id="headerBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5">
+        <span id="headerDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="headerStatusText">Idle</span>
+      </div>
+    </header>
+
+    <!-- Error / Info Banner -->
+    <div id="errorBanner" class="hidden rounded-2xl bg-red-500/15 border border-red-500/40 p-3.5 text-sm text-red-200 flex items-start gap-2.5">
+      <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+      </svg>
+      <div id="errorText" class="leading-snug"></div>
+    </div>
+
+    <!-- Camera Preview Card -->
+    <section class="rounded-3xl bg-slate-900/90 border border-slate-800 p-3 shadow-xl overflow-hidden">
+      <div class="flex items-center justify-between mb-2.5 px-1">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Camera Sensor</span>
+        <button id="togglePreviewBtn" type="button" class="text-xs font-semibold text-sky-400 hover:text-sky-300 active:scale-95 transition px-2.5 py-1 rounded-lg bg-sky-500/10">
+          Hide Preview
+        </button>
+      </div>
+
+      <div id="previewWrapper" class="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center transition-all duration-300">
+        <video id="webcam" autoplay playsinline muted class="mirror-video w-full h-full object-cover hidden"></video>
+        <canvas id="overlayCanvas" class="mirror-video absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <!-- Placeholder when camera is off -->
+        <div id="cameraPlaceholder" class="flex flex-col items-center justify-center text-center px-6">
+          <div class="w-12 h-12 rounded-full bg-slate-800/80 flex items-center justify-center mb-3 text-slate-400">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" />
+            </svg>
+          </div>
+          <p id="placeholderMsg" class="text-sm font-medium text-slate-300">Tap "Start Monitoring" below</p>
+          <p class="text-xs text-slate-500 mt-1">Front camera tracks eye span in real time</p>
+        </div>
+
+        <!-- Calibration Countdown Overlay inside preview -->
+        <div id="calibrationOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center text-center p-4">
+          <div id="calibrationCount" class="text-6xl font-black text-sky-400 leading-none mb-2">3</div>
+          <p class="text-sm font-bold text-white">Hold phone at arm's length...</p>
+          <p class="text-xs text-slate-400 mt-1">Keep looking naturally at the screen</p>
+        </div>
+
+        <!-- Snooze Indicator Badge -->
+        <div id="snoozeBadge" class="hidden absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-amber-500/90 text-slate-950 text-[11px] font-bold shadow">
+          Snoozed: <span id="snoozeSeconds">10</span>s
+        </div>
+      </div>
+
+      <!-- Hidden status note when preview is collapsed -->
+      <div id="previewHiddenNote" class="hidden py-3 text-center text-xs text-slate-400 bg-slate-950/60 rounded-xl border border-dashed border-slate-800">
+        Camera preview hidden to reduce clutter. Detection continues running.
+      </div>
+    </section>
+
+    <!-- Live Distance Status Meter Card -->
+    <section class="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 shadow-xl">
+      <div class="flex items-end justify-between mb-2">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Distance Status</p>
+          <p id="distanceStateLabel" class="text-xl font-extrabold text-slate-200 mt-0.5">Waiting</p>
+        </div>
+        <div class="text-right">
+          <p class="text-xs text-slate-400">Current Ratio</p>
+          <p id="ratioReadout" class="text-xl font-black tabular-nums text-white">—</p>
+        </div>
+      </div>
+
+      <!-- Meter Bar -->
+      <div class="relative w-full h-3.5 bg-slate-800 rounded-full overflow-hidden mt-3">
+        <div id="meterFill" class="h-full w-0 rounded-full bg-emerald-500 transition-all duration-150 ease-out"></div>
+        <!-- Threshold Marker -->
+        <div id="thresholdMarker" class="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_6px_rgba(255,255,255,0.9)]" style="left: 65%;"></div>
+      </div>
+
+      <div class="flex justify-between text-[11px] text-slate-400 mt-2 font-medium">
+        <span>Safe (1.00×)</span>
+        <span>Alert at <span id="thresholdLabel" class="text-sky-400 font-bold">1.30×</span></span>
+        <span>Close (1.80×)</span>
+      </div>
+
+      <!-- Baseline Info -->
+      <div class="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+        <span>Baseline eye span: <strong id="baselineReadout" class="text-slate-200">Not calibrated</strong></span>
+        <span id="liveEyeSpan" class="tabular-nums text-slate-500">Live: — px</span>
+      </div>
+    </section>
+
+    <!-- Primary Action Buttons -->
+    <section class="grid grid-cols-1 gap-3">
+      <button id="startStopBtn" type="button" class="w-full py-4 px-5 rounded-2xl font-extrabold text-base tracking-tight bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-lg shadow-sky-500/25 active:scale-[0.98] transition flex items-center justify-center gap-2">
+        <svg id="startIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M8 5v14l11-7z" />
+        </svg>
+        <span id="startStopText">Start Monitoring</span>
+      </button>
+
+      <button id="calibrateBtn" type="button" disabled class="w-full py-3.5 px-5 rounded-2xl font-bold text-sm bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-750 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Calibrate Safe Distance (3s)</span>
+      </button>
+    </section>
+
+    <!-- Session Stats -->
+    <section class="grid grid-cols-2 gap-3">
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Safe Time</p>
+        <p id="safeTimeStat" class="text-2xl font-black text-emerald-400 tabular-nums mt-1">00:00</p>
+      </div>
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Alert Count</p>
+        <p id="alertCountStat" class="text-2xl font-black text-rose-400 tabular-nums mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- Controls & Sliders -->
+    <section class="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col gap-5 shadow-xl">
+      <!-- Sensitivity Slider -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <label for="sensitivitySlider" class="text-sm font-semibold text-slate-200">Sensitivity Threshold</label>
+          <span id="sensitivityValue" class="text-sm font-extrabold text-sky-400 tabular-nums">1.30×</span>
+        </div>
+        <input id="sensitivitySlider" type="range" min="1.15" max="1.60" step="0.01" value="1.30" />
+        <div class="flex justify-between text-[11px] text-slate-500 mt-1.5">
+          <span>Stricter (1.15×)</span>
+          <span>Relaxed (1.60×)</span>
+        </div>
+      </div>
+
+      <!-- Alert Delay Slider -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <label for="delaySlider" class="text-sm font-semibold text-slate-200">Alert Delay</label>
+          <span id="delayValue" class="text-sm font-extrabold text-sky-400 tabular-nums">1.0s</span>
+        </div>
+        <input id="delaySlider" type="range" min="0.5" max="3.0" step="0.1" value="1.0" />
+        <div class="flex justify-between text-[11px] text-slate-500 mt-1.5">
+          <span>Instant (0.5s)</span>
+          <span>Forgiving (3.0s)</span>
+        </div>
+      </div>
+
+      <!-- Toggles -->
+      <div class="pt-3 border-t border-slate-800/80 flex flex-col gap-3.5">
+        <!-- Sound Beep Toggle -->
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-sm font-semibold text-slate-200">Sound Beep</p>
+            <p class="text-xs text-slate-500">Soft tone via Web Audio API</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input id="soundToggle" type="checkbox" class="sr-only toggle-checkbox" checked />
+            <div class="toggle-label w-11 h-6 bg-slate-700 rounded-full transition-colors p-0.5 flex items-center">
+              <div class="toggle-dot w-5 h-5 bg-white rounded-full shadow transition-transform"></div>
+            </div>
+          </label>
+        </div>
+
+        <!-- Vibration Toggle -->
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-sm font-semibold text-slate-200">Vibration</p>
+            <p class="text-xs text-slate-500">Haptic pulse on alert (Android)</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input id="vibrateToggle" type="checkbox" class="sr-only toggle-checkbox" checked />
+            <div class="toggle-label w-11 h-6 bg-slate-700 rounded-full transition-colors p-0.5 flex items-center">
+              <div class="toggle-dot w-5 h-5 bg-white rounded-full shadow transition-transform"></div>
+            </div>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- On-Device Privacy Badge -->
+    <footer class="rounded-2xl bg-emerald-500/10 border border-emerald-500/25 px-4 py-3 flex items-center gap-3">
+      <svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+      </svg>
+      <p class="text-xs font-medium text-emerald-200/90 leading-snug">
+        100% local on-device processing — no video leaves your phone.
+      </p>
+    </footer>
+
+  </main>
+
+  <!-- Full-Screen Alert Overlay -->
+  <div id="alertOverlay" class="hidden fixed inset-0 z-50 alert-bg-pulse flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">
+    <div class="w-24 h-24 rounded-full bg-white/15 border-4 border-white/40 flex items-center justify-center mb-6 shadow-2xl">
+      <svg class="w-12 h-12 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+      </svg>
+    </div>
+
+    <h2 class="text-4xl sm:text-5xl font-black tracking-tight text-white drop-shadow-lg leading-tight">
+      KEEP PHONE AWAY
+    </h2>
+    <p class="text-lg font-medium text-red-100 mt-3 max-w-xs leading-snug">
+      Move your phone back to a comfortable distance
+    </p>
+
+    <div class="mt-6 px-4 py-2 rounded-full bg-black/25 border border-white/20 text-sm font-bold text-white tabular-nums">
+      Current ratio: <span id="overlayRatioText">—</span>
+    </div>
+
+    <button id="dismissAlertBtn" type="button" class="mt-10 px-7 py-4 rounded-2xl bg-white text-red-700 font-extrabold text-base shadow-xl active:scale-95 transition">
+      Dismiss for 10s
+    </button>
+  </div>
+
+  <!-- MediaPipe Face Landmarker Application Logic -->
+  <script type="module">
+    import {
+      FaceLandmarker,
+      FilesetResolver
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    // --- DOM Elements ---
+    const video = document.getElementById("webcam");
+    const canvas = document.getElementById("overlayCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const startStopBtn = document.getElementById("startStopBtn");
+    const startStopText = document.getElementById("startStopText");
+    const startIcon = document.getElementById("startIcon");
+    const calibrateBtn = document.getElementById("calibrateBtn");
+    const togglePreviewBtn = document.getElementById("togglePreviewBtn");
+
+    const previewWrapper = document.getElementById("previewWrapper");
+    const previewHiddenNote = document.getElementById("previewHiddenNote");
+    const cameraPlaceholder = document.getElementById("cameraPlaceholder");
+    const placeholderMsg = document.getElementById("placeholderMsg");
+
+    const calibrationOverlay = document.getElementById("calibrationOverlay");
+    const calibrationCount = document.getElementById("calibrationCount");
+
+    const headerBadge = document.getElementById("headerBadge");
+    const headerDot = document.getElementById("headerDot");
+    const headerStatusText = document.getElementById("headerStatusText");
+
+    const errorBanner = document.getElementById("errorBanner");
+    const errorText = document.getElementById("errorText");
+
+    const distanceStateLabel = document.getElementById("distanceStateLabel");
+    const ratioReadout = document.getElementById("ratioReadout");
+    const meterFill = document.getElementById("meterFill");
+    const thresholdMarker = document.getElementById("thresholdMarker");
+    const thresholdLabel = document.getElementById("thresholdLabel");
+    const baselineReadout = document.getElementById("baselineReadout");
+    const liveEyeSpan = document.getElementById("liveEyeSpan");
+
+    const sensitivitySlider = document.getElementById("sensitivitySlider");
+    const sensitivityValue = document.getElementById("sensitivityValue");
+    const delaySlider = document.getElementById("delaySlider");
+    const delayValue = document.getElementById("delayValue");
+
+    const soundToggle = document.getElementById("soundToggle");
+    const vibrateToggle = document.getElementById("vibrateToggle");
+
+    const safeTimeStat = document.getElementById("safeTimeStat");
+    const alertCountStat = document.getElementById("alertCountStat");
+
+    const alertOverlay = document.getElementById("alertOverlay");
+    const overlayRatioText = document.getElementById("overlayRatioText");
+    const dismissAlertBtn = document.getElementById("dismissAlertBtn");
+
+    const snoozeBadge = document.getElementById("snoozeBadge");
+    const snoozeSeconds = document.getElementById("snoozeSeconds");
+
+    // --- State Variables ---
+    const STORAGE_KEY_BASELINE = "kpa_baseline_eye_span_v1";
+    const STORAGE_KEY_SETTINGS = "kpa_settings_v1";
+
+    let faceLandmarker = null;
+    let stream = null;
+    let isMonitoring = false;
+    let isPreviewVisible = true;
+    let lastVideoTime = -1;
+    let rafId = null;
+
+    // Eye span & smoothing
+    let baselineEyeSpan = parseFloat(localStorage.getItem(STORAGE_KEY_BASELINE)) || null;
+    let smoothedEyeSpan = null;
+    let lastKnownRatio = 1.0;
+
+    // Calibration state
+    let isCalibrating = false;
+    let calibrationSamples = [];
+    let calibrationEndTime = 0;
+
+    // Alert & Timing state
+    let tooCloseStartTime = null;
+    let isAlertActive = false;
+    let snoozeUntil = 0;
+    let lastFaceLostWhileCloseTime = null;
+
+    // Session stats
+    let safeTimeMs = 0;
+    let lastTickTime = null;
+    let alertCount = 0;
+
+    // Web Audio API context for beep sound
+    let audioCtx = null;
+    let lastBeepTime = 0;
+
+    // --- Helper: Load saved settings ---
+    function loadSettings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_SETTINGS) || "{}");
+        if (saved.sensitivity) sensitivitySlider.value = saved.sensitivity;
+        if (saved.delay) delaySlider.value = saved.delay;
+        if (typeof saved.sound === "boolean") soundToggle.checked = saved.sound;
+        if (typeof saved.vibrate === "boolean") vibrateToggle.checked = saved.vibrate;
+      } catch (e) {
+        // Ignore storage errors
+      }
+      updateSliderUI();
+      updateBaselineUI();
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_SETTINGS,
+          JSON.stringify({
+            sensitivity: parseFloat(sensitivitySlider.value),
+            delay: parseFloat(delaySlider.value),
+            sound: soundToggle.checked,
+            vibrate: vibrateToggle.checked
+          })
+        );
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    function updateSliderUI() {
+      const thresh = parseFloat(sensitivitySlider.value);
+      const delay = parseFloat(delaySlider.value);
+
+      sensitivityValue.textContent = `${thresh.toFixed(2)}×`;
+      thresholdLabel.textContent = `${thresh.toFixed(2)}×`;
+      delayValue.textContent = `${delay.toFixed(1)}s`;
+
+      // Map ratio range [0.8 .. 1.8] onto [0% .. 100%]
+      const markerPct = Math.min(100, Math.max(0, ((thresh - 0.8) / 1.0) * 100));
+      thresholdMarker.style.left = `${markerPct}%`;
+    }
+
+    function updateBaselineUI() {
+      if (baselineEyeSpan && baselineEyeSpan > 0) {
+        baselineReadout.textContent = `${baselineEyeSpan.toFixed(1)} px`;
+      } else {
+        baselineReadout.textContent = "Not calibrated";
+      }
+    }
+
+    function showError(message) {
+      errorText.textContent = message;
+      errorBanner.classList.remove("hidden");
+    }
+
+    function hideError() {
+      errorBanner.classList.add("hidden");
+    }
+
+    function setHeaderStatus(label, colorClass) {
+      headerStatusText.textContent = label;
+      headerDot.className = `w-2 h-2 rounded-full ${colorClass}`;
+    }
+
+    function formatDuration(ms) {
+      const totalSeconds = Math.floor(ms / 1000);
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    // --- Sound & Vibration Feedback ---
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playBeep() {
+      if (!soundToggle.checked) return;
+      const now = performance.now();
+      if (now - lastBeepTime < 900) return; // Rate limit beep
+      lastBeepTime = now;
+
+      try {
+        ensureAudioContext();
+        if (!audioCtx) return;
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(740, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(520, audioCtx.currentTime + 0.16);
+
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.19);
+      } catch (e) {
+        // Ignore audio errors
+      }
+    }
+
+    function triggerVibration() {
+      if (!vibrateToggle.checked) return;
+      if (navigator.vibrate) {
+        try {
+          navigator.vibrate([180, 90, 180]);
+        } catch (e) {
+          // Ignore vibration errors
+        }
+      }
+    }
+
+    // --- MediaPipe Face Landmarker Init ---
+    async function initFaceLandmarker() {
+      if (faceLandmarker) return;
+
+      placeholderMsg.textContent = "Loading face distance model...";
+      setHeaderStatus("Loading AI", "bg-sky-400 animate-pulse");
+
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+
+      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numFaces: 1,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false
+      });
+    }
+
+    // --- Camera Start / Stop ---
+    async function startMonitoring() {
+      hideError();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showError("Your browser does not support camera access. Try Chrome, Safari, or Edge over HTTPS.");
+        return;
+      }
+
+      try {
+        ensureAudioContext();
+        startStopBtn.disabled = true;
+        startStopText.textContent = "Starting...";
+
+        await initFaceLandmarker();
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user",
+            width: { ideal: 640 },
+            height: { ideal: 480 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        isMonitoring = true;
+        lastTickTime = performance.now();
+        tooCloseStartTime = null;
+        lastFaceLostWhileCloseTime = null;
+
+        cameraPlaceholder.classList.add("hidden");
+        video.classList.remove("hidden");
+        calibrateBtn.disabled = false;
+
+        // Update Start/Stop button to Stop style
+        startStopBtn.disabled = false;
+        startStopBtn.className =
+          "w-full py-4 px-5 rounded-2xl font-extrabold text-base tracking-tight bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-lg shadow-rose-500/25 active:scale-[0.98] transition flex items-center justify-center gap-2";
+        startStopText.textContent = "Stop Monitoring";
+        startIcon.innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2" />';
+
+        setHeaderStatus("Monitoring", "bg-emerald-400 animate-pulse");
+
+        // Automatically prompt calibration if no baseline exists yet
+        if (!baselineEyeSpan) {
+          startCalibration();
+        }
+
+        rafId = requestAnimationFrame(detectionLoop);
+      } catch (err) {
+        console.error(err);
+        stopMonitoring();
+        if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+          showError("Camera permission was denied. Please allow camera access in your browser settings and try again.");
+        } else if (err.name === "NotFoundError") {
+          showError("No front-facing camera was found on this device.");
+        } else {
+          showError("Unable to start monitoring. Make sure you are on HTTPS or localhost and try again.");
+        }
+      }
+    }
+
+    function stopMonitoring() {
+      isMonitoring = false;
+      isCalibrating = false;
+      tooCloseStartTime = null;
+      lastFaceLostWhileCloseTime = null;
+      dismissAlertOverlay();
+
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+        stream = null;
+      }
+
+      video.srcObject = null;
+      video.classList.add("hidden");
+      cameraPlaceholder.classList.remove("hidden");
+      calibrationOverlay.classList.add("hidden");
+      placeholderMsg.textContent = 'Tap "Start Monitoring" below';
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      calibrateBtn.disabled = true;
+      startStopBtn.disabled = false;
+      startStopBtn.className =
+        "w-full py-4 px-5 rounded-2xl font-extrabold text-base tracking-tight bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-lg shadow-sky-500/25 active:scale-[0.98] transition flex items-center justify-center gap-2";
+      startStopText.textContent = "Start Monitoring";
+      startIcon.innerHTML = '<path d="M8 5v14l11-7z" />';
+
+      setHeaderStatus("Idle", "bg-slate-500");
+      distanceStateLabel.textContent = "Waiting";
+      distanceStateLabel.className = "text-xl font-extrabold text-slate-200 mt-0.5";
+      ratioReadout.textContent = "—";
+      liveEyeSpan.textContent = "Live: — px";
+      meterFill.style.width = "0%";
+    }
+
+    // --- Calibration Flow (3 seconds) ---
+    function startCalibration() {
+      if (!isMonitoring) return;
+      isCalibrating = true;
+      calibrationSamples = [];
+      calibrationEndTime = performance.now() + 3000;
+      dismissAlertOverlay();
+      tooCloseStartTime = null;
+      calibrationOverlay.classList.remove("hidden");
+      setHeaderStatus("Calibrating", "bg-sky-400 animate-pulse");
+    }
+
+    function finishCalibration() {
+      isCalibrating = false;
+      calibrationOverlay.classList.add("hidden");
+
+      if (calibrationSamples.length > 0) {
+        const sum = calibrationSamples.reduce((a, b) => a + b, 0);
+        baselineEyeSpan = sum / calibrationSamples.length;
+        try {
+          localStorage.setItem(STORAGE_KEY_BASELINE, baselineEyeSpan.toFixed(2));
+        } catch (e) {
+          // Ignore storage errors
+        }
+        updateBaselineUI();
+        setHeaderStatus("Monitoring", "bg-emerald-400 animate-pulse");
+      } else {
+        showError("No face detected during calibration. Please look at the camera and tap Calibrate again.");
+        setHeaderStatus("No Face", "bg-amber-400");
+      }
+    }
+
+    // --- Alert Overlay Control ---
+    function showAlertOverlay(ratio) {
+      if (!isAlertActive) {
+        isAlertActive = true;
+        alertCount += 1;
+        alertCountStat.textContent = String(alertCount);
+        triggerVibration();
+      }
+      overlayRatioText.textContent = `${ratio.toFixed(2)}×`;
+      alertOverlay.classList.remove("hidden");
+      playBeep();
+    }
+
+    function dismissAlertOverlay() {
+      isAlertActive = false;
+      alertOverlay.classList.add("hidden");
+    }
+
+    // --- Draw subtle eye landmarks on preview canvas ---
+    function drawEyeOverlay(leftEye, rightEye, width, height, stateColor) {
+      if (!isPreviewVisible) return;
+
+      const lx = leftEye.x * width;
+      const ly = leftEye.y * height;
+      const rx = rightEye.x * width;
+      const ry = rightEye.y * height;
+
+      ctx.strokeStyle = stateColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(rx, ry);
+      ctx.stroke();
+
+      ctx.fillStyle = stateColor;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
+      ctx.arc(rx, ry, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // --- Main Real-Time Detection Loop ---
+    function detectionLoop() {
+      if (!isMonitoring) return;
+
+      const now = performance.now();
+      const dt = lastTickTime ? now - lastTickTime : 0;
+      lastTickTime = now;
+
+      // Update snooze countdown badge
+      if (snoozeUntil > now) {
+        snoozeBadge.classList.remove("hidden");
+        snoozeSeconds.textContent = String(Math.ceil((snoozeUntil - now) / 1000));
+      } else {
+        snoozeBadge.classList.add("hidden");
+      }
+
+      if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const result = faceLandmarker.detectForVideo(video, now);
+        const threshold = parseFloat(sensitivitySlider.value);
+        const alertDelayMs = parseFloat(delaySlider.value) * 1000;
+
+        if (result.faceLandmarks && result.faceLandmarks.length > 0) {
+          const landmarks = result.faceLandmarks[0];
+          const leftOuter = landmarks[33];   // Left eye outer corner
+          const rightOuter = landmarks[263]; // Right eye outer corner
+
+          if (leftOuter && rightOuter) {
+            lastFaceLostWhileCloseTime = null;
+
+            // Euclidean pixel distance between left & right eye outer corners
+            const dx = (rightOuter.x - leftOuter.x) * canvas.width;
+            const dy = (rightOuter.y - leftOuter.y) * canvas.height;
+            const rawEyeSpan = Math.hypot(dx, dy);
+
+            // Exponential smoothing to prevent jitter
+            if (smoothedEyeSpan === null) {
+              smoothedEyeSpan = rawEyeSpan;
+            } else {
+              smoothedEyeSpan = smoothedEyeSpan * 0.72 + rawEyeSpan * 0.28;
+            }
+
+            liveEyeSpan.textContent = `Live: ${smoothedEyeSpan.toFixed(1)} px`;
+
+            // Calibration mode handling
+            if (isCalibrating) {
+              calibrationSamples.push(rawEyeSpan);
+              const remaining = Math.max(0, Math.ceil((calibrationEndTime - now) / 1000));
+              calibrationCount.textContent = String(remaining);
+
+              drawEyeOverlay(leftOuter, rightOuter, canvas.width, canvas.height, "#38bdf8");
+
+              if (now >= calibrationEndTime) {
+                finishCalibration();
+              }
+            } else if (baselineEyeSpan && baselineEyeSpan > 0) {
+              const ratio = smoothedEyeSpan / baselineEyeSpan;
+              lastKnownRatio = ratio;
+              ratioReadout.textContent = `${ratio.toFixed(2)}×`;
+
+              // Update visual meter (mapped 0.8 -> 1.8)
+              const fillPct = Math.min(100, Math.max(0, ((ratio - 0.8) / 1.0) * 100));
+              meterFill.style.width = `${fillPct}%`;
+
+              const amberLimit = Math.max(1.05, threshold - 0.12);
+
+              if (ratio >= threshold) {
+                // Too close
+                meterFill.className = "h-full rounded-full bg-rose-500 transition-all duration-150 ease-out";
+                distanceStateLabel.textContent = "Too Close!";
+                distanceStateLabel.className = "text-xl font-extrabold text-rose-400 mt-0.5";
+                setHeaderStatus("Too Close", "bg-rose-500 animate-pulse");
+                drawEyeOverlay(leftOuter, rightOuter, canvas.width, canvas.height, "#f43f5e");
+
+                if (now >= snoozeUntil) {
+                  if (tooCloseStartTime === null) {
+                    tooCloseStartTime = now;
+                  }
+                  if (now - tooCloseStartTime >= alertDelayMs) {
+                    showAlertOverlay(ratio);
+                  }
+                }
+              } else if (ratio >= amberLimit) {
+                // Getting close
+                meterFill.className = "h-full rounded-full bg-amber-400 transition-all duration-150 ease-out";
+                distanceStateLabel.textContent = "Getting Close";
+                distanceStateLabel.className = "text-xl font-extrabold text-amber-400 mt-0.5";
+                setHeaderStatus("Caution", "bg-amber-400");
+                drawEyeOverlay(leftOuter, rightOuter, canvas.width, canvas.height, "#fbbf24");
+
+                tooCloseStartTime = null;
+                safeTimeMs += dt;
+                safeTimeStat.textContent = formatDuration(safeTimeMs);
+                if (isAlertActive) dismissAlertOverlay();
+              } else {
+                // Safe distance
+                meterFill.className = "h-full rounded-full bg-emerald-500 transition-all duration-150 ease-out";
+                distanceStateLabel.textContent = "Safe Distance";
+                distanceStateLabel.className = "text-xl font-extrabold text-emerald-400 mt-0.5";
+                setHeaderStatus("Safe", "bg-emerald-400");
+                drawEyeOverlay(leftOuter, rightOuter, canvas.width, canvas.height, "#10b981");
+
+                tooCloseStartTime = null;
+                safeTimeMs += dt;
+                safeTimeStat.textContent = formatDuration(safeTimeMs);
+                if (isAlertActive) dismissAlertOverlay();
+              }
+            }
+          }
+        } else {
+          // Fallback: if no landmarks visible briefly while previously very close, gently keep alert active
+          if (isCalibrating) {
+            const remaining = Math.max(0, Math.ceil((calibrationEndTime - now) / 1000));
+            calibrationCount.textContent = String(remaining);
+            if (now >= calibrationEndTime) {
+              finishCalibration();
+            }
+          } else if (isAlertActive && lastKnownRatio >= threshold) {
+            if (lastFaceLostWhileCloseTime === null) {
+              lastFaceLostWhileCloseTime = now;
+            }
+            if (now - lastFaceLostWhileCloseTime > 2500) {
+              dismissAlertOverlay();
+            }
+          } else {
+            distanceStateLabel.textContent = "No Face Detected";
+            distanceStateLabel.className = "text-xl font-extrabold text-slate-400 mt-0.5";
+            setHeaderStatus("Searching", "bg-slate-400");
+            tooCloseStartTime = null;
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(detectionLoop);
+    }
+
+    // --- Event Listeners ---
+    startStopBtn.addEventListener("click", () => {
+      if (isMonitoring) {
+        stopMonitoring();
+      } else {
+        startMonitoring();
+      }
+    });
+
+    calibrateBtn.addEventListener("click", startCalibration);
+
+    togglePreviewBtn.addEventListener("click", () => {
+      isPreviewVisible = !isPreviewVisible;
+      if (isPreviewVisible) {
+        previewWrapper.classList.remove("hidden");
+        previewHiddenNote.classList.add("hidden");
+        togglePreviewBtn.textContent = "Hide Preview";
+      } else {
+        previewWrapper.classList.add("hidden");
+        previewHiddenNote.classList.remove("hidden");
+        togglePreviewBtn.textContent = "Show Preview";
+      }
+    });
+
+    sensitivitySlider.addEventListener("input", () => {
+      updateSliderUI();
+      saveSettings();
+    });
+
+    delaySlider.addEventListener("input", () => {
+      updateSliderUI();
+      saveSettings();
+    });
+
+    soundToggle.addEventListener("change", saveSettings);
+    vibrateToggle.addEventListener("change", saveSettings);
+
+    dismissAlertBtn.addEventListener("click", () => {
+      snoozeUntil = performance.now() + 10000;
+      tooCloseStartTime = null;
+      dismissAlertOverlay();
+    });
+
+    // Initialize saved UI settings on load
+    loadSettings();
+  </script>
+</body>
+</html>
